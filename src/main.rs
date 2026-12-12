@@ -1,8 +1,8 @@
 use std::{
     borrow::Cow,
-    fs::File,
+    fs::{self, File},
     io::BufReader,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex},
 };
 
@@ -25,15 +25,23 @@ use xmltree::Element;
 
 const DEFAULT_STYLE: &str = include_str!("../css/simple.min.css");
 
-#[cfg(target_os = "macos")]
+#[derive(Debug)]
+enum UserInput {
+    PageForward,
+    PageBackward,
+}
+
 #[derive(Debug)]
 enum UserEvent {
+    Input(UserInput),
+    #[cfg(target_os = "macos")]
     MenuEvent(muda::MenuEvent),
 }
 
 fn handle_epub_protocol(
     req: Request<Vec<u8>>,
     protocol_current_epub: &Arc<Mutex<EpubDoc<BufReader<File>>>>,
+    custom_css: Option<&str>,
 ) -> Response<Cow<'static, [u8]>> {
     let resource_id = {
         let guard = protocol_current_epub.lock().unwrap();
@@ -57,9 +65,10 @@ fn handle_epub_protocol(
             let mut html = Element::parse(content.as_slice()).unwrap();
             content.clear();
             let mut style = Element::new("style");
-            style
-                .children
-                .insert(0, xmltree::XMLNode::Text(DEFAULT_STYLE.to_string()));
+            style.children.insert(
+                0,
+                xmltree::XMLNode::Text(custom_css.unwrap_or(DEFAULT_STYLE).to_string()),
+            );
             let head = html.get_mut_child("head").unwrap();
             head.children
                 .insert(head.children.len(), xmltree::XMLNode::Element(style));
@@ -109,6 +118,7 @@ fn setup_menubar_macos(event_loop: &EventLoop<UserEvent>) -> Menu {
 fn open_window(
     current_epub: Arc<Mutex<EpubDoc<BufReader<File>>>>,
     selected_epub_path: PathBuf,
+    custom_css: Option<String>,
 ) -> ! {
     let event_loop = cfg_select! {
         target_os = "macos" => {
@@ -133,10 +143,24 @@ fn open_window(
     #[cfg(target_os = "macos")]
     let _menu_bar = setup_menubar_macos(&event_loop);
 
-    let _webview = WebViewBuilder::new()
-        .with_javascript_disabled()
+    let input_proxy = event_loop.create_proxy();
+
+    let protocol_current_epub = current_epub.clone();
+
+    let webview = WebViewBuilder::new()
+        .with_initialization_script(include_str!("../js/get_input.js"))
+        .with_ipc_handler(move |msg| match msg.into_body().as_str() {
+            "ArrowLeft" => input_proxy
+                .send_event(UserEvent::Input(UserInput::PageBackward))
+                .unwrap(),
+            "ArrowRight" => input_proxy
+                .send_event(UserEvent::Input(UserInput::PageForward))
+                .unwrap(),
+            _ => {}
+        })
         .with_custom_protocol("epub".into(), move |_, req| {
-            handle_epub_protocol(req, &current_epub)
+            // as_deref to make the borrow checker happy
+            handle_epub_protocol(req, &protocol_current_epub, custom_css.as_deref())
         })
         .with_url(format!("epub://{}", selected_epub_path.to_str().unwrap()))
         .with_clipboard(true)
@@ -146,6 +170,12 @@ fn open_window(
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
+            Event::UserEvent(UserEvent::Input(UserInput::PageForward)) => {
+                todo!();
+            }
+            Event::UserEvent(UserEvent::Input(UserInput::PageBackward)) => {
+                todo!();
+            }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
@@ -155,9 +185,29 @@ fn open_window(
     })
 }
 
+fn list_chapters(current_epub: &EpubDoc<BufReader<File>>) {
+    println!("chapter - title");
+    for item in current_epub.toc.iter() {
+        let mut path = item.content.to_str().unwrap();
+        if let Some(path_without_frag) = path.rsplit_once("#") {
+            path = path_without_frag.0
+        }
+
+        println!(
+            "{} - {}",
+            current_epub
+                .resource_uri_to_chapter(&PathBuf::from(path))
+                .map(|chap| chap.to_string())
+                .unwrap_or("Unknown".into()),
+            item.label
+        );
+    }
+}
+
 struct CommandLine {
     selected_chapter: Option<usize>,
     custom_css_path: Option<PathBuf>,
+    list: bool,
     epub_path: PathBuf,
 }
 
@@ -170,10 +220,18 @@ fn main() {
             .unwrap()
             .or(args.opt_value_from_str("-c").unwrap()),
         custom_css_path: args.opt_value_from_str("--css").unwrap(),
+        list: args.contains(["-l", "--list"]),
         epub_path: args.free_from_str().unwrap(),
     };
 
-    let current_epub = Arc::new(Mutex::new(EpubDoc::new(cli_options.epub_path).unwrap()));
+    let current_epub = EpubDoc::new(cli_options.epub_path).unwrap();
+
+    if cli_options.list {
+        list_chapters(&current_epub);
+        return;
+    }
+
+    let current_epub = Arc::new(Mutex::new(current_epub));
 
     if let Some(chap) = cli_options.selected_chapter {
         current_epub.lock().unwrap().set_current_chapter(chap);
@@ -185,5 +243,11 @@ fn main() {
         .get_current_path()
         .expect("cant find current path");
 
-    open_window(current_epub, selected_epub_path);
+    open_window(
+        current_epub,
+        selected_epub_path,
+        cli_options
+            .custom_css_path
+            .map(|p| fs::read_to_string(p).expect("unable to read css file")),
+    );
 }
