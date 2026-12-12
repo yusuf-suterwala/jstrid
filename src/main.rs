@@ -9,12 +9,12 @@ use std::{
 use epub::doc::EpubDoc;
 
 #[cfg(target_os = "macos")]
-use muda::{Menu, MenuEvent, PredefinedMenuItem, Submenu};
+use muda::{Menu, PredefinedMenuItem, Submenu};
 
 use pico_args::Arguments;
 use tao::{
     event::{Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoop, EventLoopBuilder},
+    event_loop::{ControlFlow, EventLoopBuilder},
     window::WindowBuilder,
 };
 use wry::{
@@ -34,8 +34,6 @@ enum UserInput {
 #[derive(Debug)]
 enum UserEvent {
     Input(UserInput),
-    #[cfg(target_os = "macos")]
-    MenuEvent(muda::MenuEvent),
 }
 
 fn handle_epub_protocol(
@@ -91,13 +89,8 @@ fn handle_epub_protocol(
 
 // this makes copy and quit work on macos
 #[cfg(target_os = "macos")]
-fn setup_menubar_macos(event_loop: &EventLoop<UserEvent>) -> Menu {
+fn setup_menubar_macos() -> Menu {
     let menu_bar = Menu::new();
-
-    let proxy = event_loop.create_proxy();
-    MenuEvent::set_event_handler(Some(Arc::new(move |event| {
-        proxy.send_event(UserEvent::MenuEvent(event)).unwrap();
-    })));
 
     let app_m = Submenu::new("App", true);
     app_m.append(&PredefinedMenuItem::quit(None)).unwrap();
@@ -141,7 +134,7 @@ fn open_window(
         .unwrap();
 
     #[cfg(target_os = "macos")]
-    let _menu_bar = setup_menubar_macos(&event_loop);
+    let _menu_bar = setup_menubar_macos();
 
     let input_proxy = event_loop.create_proxy();
 
