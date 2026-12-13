@@ -1,7 +1,8 @@
 use std::{
     borrow::Cow,
+    collections::HashMap,
     fs::{self, File},
-    io::BufReader,
+    io::{BufReader, SeekFrom::Current},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -112,6 +113,7 @@ fn open_window(
     current_epub: Arc<Mutex<EpubDoc<BufReader<File>>>>,
     selected_epub_path: PathBuf,
     custom_css: Option<String>,
+    mappings: ChapterPathMap,
 ) -> ! {
     let event_loop = cfg_select! {
         target_os = "macos" => {
@@ -164,10 +166,44 @@ fn open_window(
         *control_flow = ControlFlow::Wait;
         match event {
             Event::UserEvent(UserEvent::Input(UserInput::PageForward)) => {
-                todo!();
+                let current_path = webview.url().unwrap();
+                let current_path = current_path.strip_prefix("epub://").unwrap();
+                let current_path =
+                    PathBuf::from(current_path.rsplit_once("#").map_or(current_path, |p| p.0));
+
+                let current_chap = mappings
+                    .path_to_chapter
+                    .get(&current_path)
+                    .expect("how did you end up at that url??");
+
+                let next_path = mappings
+                    .chapter_to_path
+                    .get(&(current_chap + 1))
+                    .unwrap_or(&current_path);
+
+                webview
+                    .load_url(&format!("epub://{}", next_path.to_str().unwrap()))
+                    .unwrap();
             }
             Event::UserEvent(UserEvent::Input(UserInput::PageBackward)) => {
-                todo!();
+                let current_path = webview.url().unwrap();
+                let current_path = current_path.strip_prefix("epub://").unwrap();
+                let current_path =
+                    PathBuf::from(current_path.rsplit_once("#").map_or(current_path, |p| p.0));
+
+                let current_chap = mappings
+                    .path_to_chapter
+                    .get(&current_path)
+                    .expect("how did you end up at that url??");
+
+                let next_path = mappings
+                    .chapter_to_path
+                    .get(&current_chap.saturating_sub(1))
+                    .unwrap_or(&current_path);
+
+                webview
+                    .load_url(&format!("epub://{}", next_path.to_str().unwrap()))
+                    .unwrap();
             }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
@@ -204,6 +240,21 @@ struct CommandLine {
     epub_path: PathBuf,
 }
 
+#[derive(Debug)]
+struct ChapterPathMap {
+    path_to_chapter: HashMap<PathBuf, usize>,
+    chapter_to_path: HashMap<usize, PathBuf>,
+}
+
+impl ChapterPathMap {
+    fn new() -> ChapterPathMap {
+        ChapterPathMap {
+            path_to_chapter: HashMap::new(),
+            chapter_to_path: HashMap::new(),
+        }
+    }
+}
+
 fn main() {
     let mut args = Arguments::from_env();
 
@@ -218,23 +269,31 @@ fn main() {
     };
 
     let current_epub = EpubDoc::new(cli_options.epub_path).unwrap();
+    let mut mappings = ChapterPathMap::new();
 
     if cli_options.list {
         list_chapters(&current_epub);
         return;
     }
 
-    let current_epub = Arc::new(Mutex::new(current_epub));
-
-    if let Some(chap) = cli_options.selected_chapter {
-        current_epub.lock().unwrap().set_current_chapter(chap);
+    for (idx, item) in current_epub.spine.iter().enumerate() {
+        if let Some(found) = current_epub
+            .resources
+            .iter()
+            .find(|res| res.0 == &item.idref)
+        {
+            mappings.chapter_to_path.insert(idx, found.1.path.clone());
+            mappings.path_to_chapter.insert(found.1.path.clone(), idx);
+        }
     }
 
-    let selected_epub_path = current_epub
-        .lock()
-        .unwrap()
-        .get_current_path()
-        .expect("cant find current path");
+    let selected_epub_path = mappings
+        .chapter_to_path
+        .get(&cli_options.selected_chapter.unwrap_or(0))
+        .cloned()
+        .expect("can not find the chapter or epub is broken");
+
+    let current_epub = Arc::new(Mutex::new(current_epub));
 
     open_window(
         current_epub,
@@ -242,5 +301,6 @@ fn main() {
         cli_options
             .custom_css_path
             .map(|p| fs::read_to_string(p).expect("unable to read css file")),
+        mappings,
     );
 }
