@@ -1,9 +1,11 @@
 use std::{
     borrow::Cow,
     collections::HashMap,
+    env,
     fs::{self, File},
-    io::{BufReader, SeekFrom::Current},
-    path::PathBuf,
+    hash::{DefaultHasher, Hasher},
+    io::BufReader,
+    path::{self, PathBuf},
     sync::{Arc, Mutex},
 };
 
@@ -111,7 +113,8 @@ fn setup_menubar_macos() -> Menu {
 
 fn open_window(
     current_epub: Arc<Mutex<EpubDoc<BufReader<File>>>>,
-    selected_epub_path: PathBuf,
+    epub_path: PathBuf,
+    chapter_path: PathBuf,
     custom_css: Option<String>,
     mappings: ChapterPathMap,
 ) -> ! {
@@ -157,7 +160,7 @@ fn open_window(
             // as_deref to make the borrow checker happy
             handle_epub_protocol(req, &protocol_current_epub, custom_css.as_deref())
         })
-        .with_url(format!("epub://{}", selected_epub_path.to_str().unwrap()))
+        .with_url(format!("epub://{}", chapter_path.to_str().unwrap()))
         .with_clipboard(true)
         .build(&window)
         .unwrap();
@@ -196,19 +199,51 @@ fn open_window(
                     .get(&current_path)
                     .expect("how did you end up at that url??");
 
-                let next_path = mappings
+                let prev_path = mappings
                     .chapter_to_path
                     .get(&current_chap.saturating_sub(1))
                     .unwrap_or(&current_path);
 
                 webview
-                    .load_url(&format!("epub://{}", next_path.to_str().unwrap()))
+                    .load_url(&format!("epub://{}", prev_path.to_str().unwrap()))
                     .unwrap();
             }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            } => *control_flow = ControlFlow::Exit,
+            }
+            | Event::LoopDestroyed => {
+                let mut hasher = DefaultHasher::new();
+                hasher.write(epub_path.to_str().unwrap().as_bytes());
+
+                let current_path = webview.url().unwrap();
+                let current_path = current_path.strip_prefix("epub://").unwrap();
+                let current_path =
+                    PathBuf::from(current_path.rsplit_once("#").map_or(current_path, |p| p.0));
+
+                let current_chap = mappings
+                    .path_to_chapter
+                    .get(&current_path)
+                    .expect("how did you end up at that url??");
+
+                let resume_dir = env::home_dir().unwrap().join(".config/jstrid/resume");
+
+                if fs::exists(&resume_dir).unwrap() == false {
+                    println!(
+                        "the config dir and or the resume dir don't exist: make {}",
+                        resume_dir.to_str().unwrap()
+                    );
+                    *control_flow = ControlFlow::Exit;
+                    return;
+                }
+
+                fs::write(
+                    resume_dir.join(hasher.finish().to_string()),
+                    current_chap.to_string(),
+                )
+                .unwrap();
+                *control_flow = ControlFlow::Exit
+            }
             _ => {}
         }
     })
@@ -268,7 +303,9 @@ fn main() {
         epub_path: args.free_from_str().unwrap(),
     };
 
-    let current_epub = EpubDoc::new(cli_options.epub_path).unwrap();
+    let epub_path = path::absolute(cli_options.epub_path).expect("invalid epub path");
+
+    let current_epub = EpubDoc::new(&epub_path).unwrap();
     let mut mappings = ChapterPathMap::new();
 
     if cli_options.list {
@@ -287,9 +324,23 @@ fn main() {
         }
     }
 
-    let selected_epub_path = mappings
+    let chapter = match cli_options.selected_chapter {
+        Some(chap) => chap,
+        None => {
+            let mut hasher = DefaultHasher::new();
+            hasher.write(epub_path.to_str().unwrap().as_bytes());
+
+            let resume_dir = env::home_dir().unwrap().join(".config/jstrid/resume");
+
+            fs::read_to_string(resume_dir.join(hasher.finish().to_string()))
+                .map(|val| val.parse::<usize>().unwrap())
+                .unwrap_or(0)
+        }
+    };
+
+    let chapter_path = mappings
         .chapter_to_path
-        .get(&cli_options.selected_chapter.unwrap_or(0))
+        .get(&chapter)
         .cloned()
         .expect("can not find the chapter or epub is broken");
 
@@ -297,7 +348,8 @@ fn main() {
 
     open_window(
         current_epub,
-        selected_epub_path,
+        epub_path,
+        chapter_path,
         cli_options
             .custom_css_path
             .map(|p| fs::read_to_string(p).expect("unable to read css file")),
