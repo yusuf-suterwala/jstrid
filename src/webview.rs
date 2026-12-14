@@ -9,6 +9,7 @@ use std::{
     io::BufReader,
     path::PathBuf,
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 use std::{
     num::ParseIntError,
@@ -30,6 +31,7 @@ use tao::{
 };
 use wry::{
     WebViewBuilder,
+    cookie::time::{SignedDuration, ext::InstantExt},
     http::{Request, Response, StatusCode, header::CONTENT_TYPE},
 };
 use xmltree::Element;
@@ -190,6 +192,10 @@ pub(crate) fn open_window(
         .unwrap();
 
     event_loop.run(move |event, _, control_flow| {
+        // this is an *ok* way to stop the try_recv from eating 100% of the cpu
+        *control_flow =
+            ControlFlow::WaitUntil(Instant::now().add_signed(SignedDuration::milliseconds(250)));
+
         if let Ok(scroll_y) = quit_rx.try_recv() {
             let current_path = url_to_path(webview.url().unwrap());
 
