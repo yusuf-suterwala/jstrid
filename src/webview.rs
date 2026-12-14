@@ -10,12 +10,19 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
 };
+use std::{
+    num::ParseIntError,
+    sync::mpsc::{self, Receiver, Sender},
+};
 
 use epub::doc::EpubDoc;
 
-#[cfg(target_os = "macos")]
-use muda::{Menu, PredefinedMenuItem, Submenu};
+use muda::{
+    Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
+    accelerator::{self, Accelerator, Code},
+};
 
+use tao::event_loop::EventLoop;
 use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
@@ -38,6 +45,7 @@ enum UserInput {
 #[derive(Debug)]
 enum UserEvent {
     Input(UserInput),
+    Quit,
 }
 
 fn handle_epub_protocol(
@@ -91,13 +99,26 @@ fn handle_epub_protocol(
         .unwrap()
 }
 
-// this makes copy and quit work on macos
-#[cfg(target_os = "macos")]
-fn setup_menubar_macos() -> Menu {
+fn setup_menubar(event_loop: &EventLoop<UserEvent>) -> Menu {
     let menu_bar = Menu::new();
 
+    let proxy = event_loop.create_proxy();
+
+    MenuEvent::set_event_handler(Some(Arc::new(move |event| {
+        if event.id == "quit" {
+            proxy.send_event(UserEvent::Quit).unwrap();
+        }
+    })));
+
     let app_m = Submenu::new("App", true);
-    app_m.append(&PredefinedMenuItem::quit(None)).unwrap();
+    app_m
+        .append(&MenuItem::with_id(
+            "quit",
+            "Quit",
+            true,
+            Some(Accelerator::new(accelerator::CMD_OR_CTRL, Code::KeyQ)),
+        ))
+        .unwrap();
     menu_bar.append(&app_m).unwrap();
 
     let edit_m = Submenu::new("Edit", true);
@@ -115,7 +136,7 @@ fn setup_menubar_macos() -> Menu {
 pub(crate) fn open_window(
     current_epub: Arc<Mutex<EpubDoc<BufReader<File>>>>,
     epub_path: PathBuf,
-    chapter_path: PathBuf,
+    left_off: (PathBuf, u32),
     custom_css: Option<String>,
     mappings: ChapterPathMap,
 ) -> ! {
@@ -132,8 +153,7 @@ pub(crate) fn open_window(
         .build(&event_loop)
         .unwrap();
 
-    #[cfg(target_os = "macos")]
-    let _menu_bar = setup_menubar_macos();
+    let _menu_bar = setup_menubar(&event_loop);
 
     let input_proxy = event_loop.create_proxy();
 
@@ -154,13 +174,39 @@ pub(crate) fn open_window(
             // as_deref to make the borrow checker happy
             handle_epub_protocol(req, &protocol_current_epub, custom_css.as_deref())
         })
-        .with_url(format!("epub://{}", chapter_path.to_str().unwrap()))
+        .with_url(format!("epub://{}", left_off.0.to_str().unwrap()))
+        .with_navigation_handler(|url| url.starts_with("epub://"))
         .with_clipboard(true)
         .build(&window)
         .unwrap();
 
+    let (quit_tx, quit_rx): (
+        Sender<Result<u32, ParseIntError>>,
+        Receiver<Result<u32, ParseIntError>>,
+    ) = mpsc::channel();
+
+    webview
+        .evaluate_script(&format!("window.scroll(0, {})", left_off.1))
+        .unwrap();
+
     event_loop.run(move |event, _, control_flow| {
-        *control_flow = ControlFlow::Wait;
+        if let Ok(scroll_y) = quit_rx.try_recv() {
+            let current_path = url_to_path(webview.url().unwrap());
+
+            let current_chap = mappings
+                .path_to_chapter
+                .get(&current_path)
+                .expect("how did you end up at that url??");
+
+            save_progress(
+                &epub_path,
+                *current_chap,
+                scroll_y.expect("could not get scroll pos"),
+            );
+
+            *control_flow = ControlFlow::Exit
+        }
+
         match event {
             Event::UserEvent(UserEvent::Input(UserInput::PageForward)) => {
                 let next_url = get_next_url(webview.url().unwrap(), &mappings);
@@ -176,17 +222,16 @@ pub(crate) fn open_window(
                 event: WindowEvent::CloseRequested,
                 ..
             }
-            | Event::LoopDestroyed => {
-                let current_path = url_to_path(webview.url().unwrap());
+            | Event::UserEvent(UserEvent::Quit) => {
+                let callback_tx = quit_tx.clone();
 
-                let current_chap = mappings
-                    .path_to_chapter
-                    .get(&current_path)
-                    .expect("how did you end up at that url??");
-
-                save_progress(&epub_path, *current_chap);
-                *control_flow = ControlFlow::Exit
+                webview
+                    .evaluate_script_with_callback("Math.round(window.scrollY)", move |scroll| {
+                        callback_tx.send(scroll.parse::<u32>()).unwrap();
+                    })
+                    .unwrap();
             }
+
             _ => {}
         }
     })

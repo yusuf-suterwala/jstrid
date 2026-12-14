@@ -44,7 +44,7 @@ pub(crate) fn get_prev_url(current_url: String, mappings: &ChapterPathMap) -> St
     format!("epub://{}", next_path.to_str().unwrap())
 }
 
-pub(crate) fn save_progress(epub_path: &PathBuf, chapter: usize) -> bool {
+pub(crate) fn save_progress(epub_path: &PathBuf, chapter: usize, scroll: u32) -> bool {
     let mut hasher = DefaultHasher::new();
 
     let epub_path = epub_path.canonicalize().unwrap();
@@ -62,14 +62,14 @@ pub(crate) fn save_progress(epub_path: &PathBuf, chapter: usize) -> bool {
 
     fs::write(
         resume_dir.join(hasher.finish().to_string()),
-        chapter.to_string(),
+        format!("{} {}", chapter.to_string(), scroll),
     )
     .unwrap();
 
     true
 }
 
-pub(crate) fn load_progress(epub_path: &PathBuf) -> Option<usize> {
+pub(crate) fn load_progress(epub_path: &PathBuf) -> Option<(usize, u32)> {
     let mut hasher = DefaultHasher::new();
 
     let epub_path = epub_path.canonicalize().unwrap();
@@ -77,8 +77,10 @@ pub(crate) fn load_progress(epub_path: &PathBuf) -> Option<usize> {
 
     let resume_dir = env::home_dir().unwrap().join(".config/jstrid/resume");
 
-    let chapter = fs::read_to_string(resume_dir.join(hasher.finish().to_string()))
-        .map(|val| val.parse::<usize>().unwrap());
+    let chapter = fs::read_to_string(resume_dir.join(hasher.finish().to_string())).map(|val| {
+        let values = val.split_once(" ").unwrap();
+        (values.0.parse().unwrap(), values.1.parse().unwrap())
+    });
 
     match chapter {
         Ok(chap) => Some(chap),

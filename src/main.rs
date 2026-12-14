@@ -85,9 +85,9 @@ fn main() {
 
     let mappings = ChapterPathMap::generate_mappings(&current_epub);
 
-    let chapter = match cli_options.selected_chapter {
-        Some(chap) => chap,
-        None => load_progress(&cli_options.epub_path).unwrap_or(0),
+    let (chapter, chapter_scroll) = match cli_options.selected_chapter {
+        Some(chap) => (chap, 0),
+        None => load_progress(&cli_options.epub_path).unwrap_or((0, 0)),
     };
 
     let chapter_path = mappings
@@ -101,7 +101,7 @@ fn main() {
     open_window(
         current_epub,
         cli_options.epub_path,
-        chapter_path,
+        (chapter_path, chapter_scroll),
         cli_options
             .custom_css_path
             .map(|p| fs::read_to_string(p).expect("unable to read css file")),
