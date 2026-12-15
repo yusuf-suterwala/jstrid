@@ -8,5 +8,5 @@ epub = "2.1"
 pico-args = "0.5"
 xmltree = "0.12"
 tao = { version = "0.38", default-features = false, features = ["rwh_06"]}
-wry = { version = "0.58", default-features = false, features = ["os-webview"] }
+wry = { version = "0.58" }
 muda = "0.22"

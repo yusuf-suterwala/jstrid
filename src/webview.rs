@@ -23,6 +23,9 @@ use muda::{
     accelerator::{self, Accelerator, Code},
 };
 
+#[cfg(target_os = "windows")]
+use tao::platform::windows::WindowExtWindows;
+
 use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
@@ -125,6 +128,7 @@ fn setup_menubar(event_loop: &EventLoop<UserEvent>, window: &Window) -> Menu {
             &PredefinedMenuItem::select_all(None),
         ])
         .unwrap();
+
     #[cfg(target_os = "windows")]
     unsafe {
         menu_bar.init_for_hwnd(window.hwnd());
