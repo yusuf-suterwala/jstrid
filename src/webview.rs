@@ -23,12 +23,12 @@ use muda::{
     accelerator::{self, Accelerator, Code},
 };
 
-use tao::event_loop::EventLoop;
 use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
     window::WindowBuilder,
 };
+use tao::{event_loop::EventLoop, window::Window};
 use wry::{
     WebViewBuilder,
     cookie::time::{SignedDuration, ext::InstantExt},
@@ -94,7 +94,7 @@ fn handle_epub_protocol(
         .unwrap()
 }
 
-fn setup_menubar(event_loop: &EventLoop<UserEvent>) -> Menu {
+fn setup_menubar(event_loop: &EventLoop<UserEvent>, window: Window) -> Menu {
     let menu_bar = Menu::new();
 
     let proxy = event_loop.create_proxy();
@@ -124,7 +124,17 @@ fn setup_menubar(event_loop: &EventLoop<UserEvent>) -> Menu {
             &PredefinedMenuItem::select_all(None),
         ])
         .unwrap();
+    #[cfg(target_os = "windows")]
+    unsafe {
+        menu_bar.init_for_hwnd(window.hwnd());
+    }
+
+    #[cfg(target_os = "macos")]
     menu_bar.init_for_nsapp();
+
+    #[cfg(target_os = "linux")]
+    menu_bar.init_for_gtk_window(window.gtk_window(), window.default_vbox());
+
     menu_bar
 }
 
