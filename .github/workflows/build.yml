@@ -66,5 +66,5 @@ jobs:
         with:
           tag_name: latest
           draft: true
-          files: artifacts/*
+          files: artifacts/**/*
           fail_on_unmatched_files: true
