@@ -50,35 +50,29 @@ enum UserEvent {
 
 fn handle_epub_protocol(
     req: Request<Vec<u8>>,
+    mappings: &ChapterPathMap,
     protocol_current_epub: &Arc<Mutex<EpubDoc<BufReader<File>>>>,
     custom_css: Option<&str>,
 ) -> Response<Cow<'static, [u8]>> {
-    let resource_id = {
-        let guard = protocol_current_epub.lock().unwrap();
-        guard
-            .resources
-            .iter()
-            .find(|r| {
-                r.1.path.to_str().unwrap() == req.uri().to_string().strip_prefix("epub://").unwrap()
-            })
-            .map(|f| f.0.clone())
-    }; // i have to do this or it will cause a deadlock when reading the file
+    let resource_path = url_to_path(req.uri().to_string());
 
-    let Some(resource_id) = resource_id else {
+    let resource_mime = mappings.path_to_mime.get(&resource_path);
+
+    let Some(resource_mime) = resource_mime else {
         return Response::builder()
             .status(StatusCode::NOT_FOUND)
             .body(Vec::new().into())
             .unwrap();
     };
 
-    let (mut content, mime) = protocol_current_epub
+    let mut content = protocol_current_epub
         .lock()
         .unwrap()
-        .get_resource(&resource_id)
+        .get_resource_by_path(resource_path)
         .unwrap();
 
     if let Some(custom_css) = custom_css {
-        if mime == "application/xhtml+xml" {
+        if resource_mime == "application/xhtml+xml" {
             let mut html = Element::parse(content.as_slice()).unwrap();
             content.clear();
             let mut style = Element::new("style");
@@ -95,7 +89,7 @@ fn handle_epub_protocol(
 
     Response::builder()
         .status(StatusCode::OK)
-        .header(CONTENT_TYPE, mime)
+        .header(CONTENT_TYPE, resource_mime)
         .body(content.into())
         .unwrap()
 }
@@ -160,6 +154,8 @@ pub(crate) fn open_window(
 
     let protocol_current_epub = current_epub.clone();
 
+    let protocol_mappings = mappings.clone();
+
     let webview = WebViewBuilder::new()
         .with_initialization_script(include_str!("../js/get_input.js"))
         .with_ipc_handler(move |msg| match msg.into_body().as_str() {
@@ -173,7 +169,12 @@ pub(crate) fn open_window(
         })
         .with_custom_protocol("epub".into(), move |_, req| {
             // as_deref to make the borrow checker happy
-            handle_epub_protocol(req, &protocol_current_epub, custom_css.as_deref())
+            handle_epub_protocol(
+                req,
+                &protocol_mappings,
+                &protocol_current_epub,
+                custom_css.as_deref(),
+            )
         })
         .with_url(format!("epub://{}", left_off.0.to_str().unwrap()))
         .with_navigation_handler(|url| url.starts_with("epub://"))

@@ -25,10 +25,11 @@ struct CommandLine {
     epub_path: PathBuf,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct ChapterPathMap {
     path_to_chapter: HashMap<PathBuf, usize>,
     chapter_to_path: HashMap<usize, PathBuf>,
+    path_to_mime: HashMap<PathBuf, String>,
 }
 
 fn list_chapters(current_epub: &EpubDoc<BufReader<File>>) {
@@ -54,10 +55,15 @@ impl ChapterPathMap {
     fn generate_mappings(epub: &EpubDoc<BufReader<File>>) -> Self {
         let mut mappings = ChapterPathMap::default();
 
-        for (idx, item) in epub.spine.iter().enumerate() {
-            if let Some(found) = epub.resources.iter().find(|res| res.0 == &item.idref) {
-                mappings.chapter_to_path.insert(idx, found.1.path.clone());
-                mappings.path_to_chapter.insert(found.1.path.clone(), idx);
+        // FIXME: too much cloning
+        for (id, resource) in epub.resources.iter() {
+            mappings
+                .path_to_mime
+                .insert(resource.path.clone(), resource.mime.to_string());
+
+            if let Some((idx, _)) = epub.spine.iter().enumerate().find(|(_, s)| s.idref == *id) {
+                mappings.chapter_to_path.insert(idx, resource.path.clone());
+                mappings.path_to_chapter.insert(resource.path.clone(), idx);
             }
         }
 
