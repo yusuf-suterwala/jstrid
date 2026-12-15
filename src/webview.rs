@@ -9,7 +9,7 @@ use std::{
     io::BufReader,
     path::PathBuf,
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Instant,
 };
 use std::{
     num::ParseIntError,
@@ -35,8 +35,6 @@ use wry::{
     http::{Request, Response, StatusCode, header::CONTENT_TYPE},
 };
 use xmltree::Element;
-
-const DEFAULT_STYLE: &str = include_str!("../css/simple.min.css");
 
 #[derive(Debug)]
 enum UserInput {
@@ -79,19 +77,20 @@ fn handle_epub_protocol(
         .get_resource(&resource_id)
         .unwrap();
 
-    if mime == "application/xhtml+xml" {
-        let mut html = Element::parse(content.as_slice()).unwrap();
-        content.clear();
-        let mut style = Element::new("style");
-        style.children.insert(
-            0,
-            xmltree::XMLNode::Text(custom_css.unwrap_or(DEFAULT_STYLE).to_string()),
-        );
-        let head = html.get_mut_child("head").unwrap();
-        head.children
-            .insert(head.children.len(), xmltree::XMLNode::Element(style));
+    if let Some(custom_css) = custom_css {
+        if mime == "application/xhtml+xml" {
+            let mut html = Element::parse(content.as_slice()).unwrap();
+            content.clear();
+            let mut style = Element::new("style");
+            style
+                .children
+                .insert(0, xmltree::XMLNode::Text(custom_css.to_string()));
+            let head = html.get_mut_child("head").unwrap();
+            head.children
+                .insert(head.children.len(), xmltree::XMLNode::Element(style));
 
-        html.write(&mut content).unwrap();
+            html.write(&mut content).unwrap();
+        }
     }
 
     Response::builder()

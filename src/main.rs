@@ -6,8 +6,10 @@ use webview::*;
 
 use std::{
     collections::HashMap,
+    env,
     fs::{self, File},
-    io::BufReader,
+    io::{BufReader, ErrorKind},
+    panic,
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -96,15 +98,34 @@ fn main() {
         .cloned()
         .expect("can not find the chapter or epub is broken");
 
+    let custom_css = match cli_options.custom_css_path {
+        Some(p) => Some(fs::read_to_string(p).expect("can not read custom css")),
+        None => {
+            let global_css_path = env::home_dir().unwrap().join(".config/jstrid/custom.css");
+            match fs::read_to_string(&global_css_path) {
+                Ok(css) => Some(css),
+                Err(err) => {
+                    if err.kind() == ErrorKind::NotFound {
+                        println!(
+                            "custom.css not set, it is advised to set it here: {}",
+                            global_css_path.into_string().unwrap()
+                        );
+                        None
+                    } else {
+                        panic!("{}", err)
+                    }
+                }
+            }
+        }
+    };
+
     let current_epub = Arc::new(Mutex::new(current_epub));
 
     open_window(
         current_epub,
         cli_options.epub_path,
         (chapter_path, chapter_scroll),
-        cli_options
-            .custom_css_path
-            .map(|p| fs::read_to_string(p).expect("unable to read css file")),
+        custom_css,
         mappings,
     );
 }
