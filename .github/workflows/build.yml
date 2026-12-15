@@ -64,5 +64,7 @@ jobs:
           path: artifacts
       - uses: softprops/action-gh-release@v3
         with:
+          tag_name: latest
+          draft: true
           files: artifacts/*
           fail_on_unmatched_files: true
