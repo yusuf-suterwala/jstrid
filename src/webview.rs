@@ -94,7 +94,8 @@ fn handle_epub_protocol(
         .unwrap()
 }
 
-fn setup_menubar(event_loop: &EventLoop<UserEvent>, window: Window) -> Menu {
+#[allow(unused_variables)]
+fn setup_menubar(event_loop: &EventLoop<UserEvent>, window: &Window) -> Menu {
     let menu_bar = Menu::new();
 
     let proxy = event_loop.create_proxy();
@@ -158,7 +159,7 @@ pub(crate) fn open_window(
         .build(&event_loop)
         .unwrap();
 
-    let _menu_bar = setup_menubar(&event_loop);
+    let _menu_bar = setup_menubar(&event_loop, &window);
 
     let input_proxy = event_loop.create_proxy();
 
