@@ -26,6 +26,9 @@ use muda::{
 #[cfg(target_os = "windows")]
 use tao::platform::windows::WindowExtWindows;
 
+#[cfg(target_os = "linux")]
+use tao::platform::unix::WindowExtUnix;
+
 use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
