@@ -26,6 +26,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4
     - uses: Swatinem/rust-cache@v2
+    - run: apt install libgtk-3-dev
     - run: cargo build -r
     - uses: actions/upload-artifact@v4
       with:
