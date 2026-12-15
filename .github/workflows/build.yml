@@ -17,11 +17,12 @@ jobs:
     - uses: actions/checkout@v7
     - uses: Swatinem/rust-cache@v2
     - run: cargo build -r
+    - run: move target/release/jstrid.exe target/jstrid-windows.exe
     - uses: actions/upload-artifact@v7
       with:
-        name: jstrid-windows
         retention-days: 1
-        path: target/release/jstrid.exe
+        path: target/jstrid-windows.exe
+        archive: false
   build-linux:
     runs-on: ubuntu-latest
     steps:
@@ -30,11 +31,12 @@ jobs:
     - run: sudo apt update
     - run: sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev
     - run: cargo build -r
+    - run: mv target/release/jstrid target/jstrid-linux
     - uses: actions/upload-artifact@v7
       with:
-        name: jstrid-linux
         retention-days: 1
-        path: target/release/jstrid
+        path: target/jstrid-linux
+        archive: false
   build-macos:
     runs-on: macos-latest
     steps:
@@ -42,17 +44,19 @@ jobs:
     - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
     - uses: Swatinem/rust-cache@v2
     - run: cargo build -r --target x86_64-apple-darwin
+    - run: mv target/x86_64-apple-darwin/release/jstrid target/jstrid-macos-x86_64
     - uses: actions/upload-artifact@v7
       with:
-        name: jstrid-macos-x86_64
         retention-days: 1
-        path: target/x86_64-apple-darwin/release/jstrid
+        path: target/jstrid-macos-x86_64
+        archive: false
     - run: cargo build -r --target aarch64-apple-darwin
+    - run: mv target/aarch64-apple-darwin/release/jstrid target/jstrid-macos-aarch64
     - uses: actions/upload-artifact@v7
       with:
-        name: jstrid-macos-aarch64
         retention-days: 1
-        path: target/aarch64-apple-darwin/release/jstrid
+        path: target/jstrid-macos-aarch64
+        archive: false
   release:
     needs: [build-windows, build-linux, build-macos]
     runs-on: ubuntu-slim
