@@ -1,0 +1,50 @@
+# from https://users.rust-lang.org/t/github-actions-for-rust/116704/2
+
+name: Build
+
+permissions: {}
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: Swatinem/rust-cache@v2
+    - run: cargo build -r
+    - uses: actions/upload-artifact@v4
+      with:
+        name: jstrid-windows
+        path: target/release/jstrid.exe
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: Swatinem/rust-cache@v2
+    - run: apt install libgtk-3-dev
+    - run: cargo build -r
+    - uses: actions/upload-artifact@v4
+      with:
+        name: jstrid-linux
+        path: target/release/jstrid
+  build-macos:
+    runs-on: macos-latest
+    steps:
+    - uses: actions/checkout@v4
+    - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+    - uses: Swatinem/rust-cache@v2
+    - run: cargo build -r --target x86_64-apple-darwin
+    - uses: actions/upload-artifact@v4
+      with:
+        name: jstrid-macos-x86_64
+        path: target/x86_64-apple-darwin/release/jstrid
+    - run: cargo build -r --target aarch64-apple-darwin
+    - uses: actions/upload-artifact@v4
+      with:
+        name: jstrid-macos-aarch64
+        path: target/aarch64-apple-darwin/release/jstrid
