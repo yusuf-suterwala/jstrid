@@ -8,7 +8,8 @@ use std::{
 use crate::ChapterPathMap;
 
 pub(crate) fn url_to_path(url: String) -> PathBuf {
-    let url = url.strip_prefix("epub://").unwrap();
+    let url = url.strip_prefix("epub://local/").unwrap();
+    let url = url.strip_suffix("/").unwrap_or(url);
     PathBuf::from(url.rsplit_once("#").map_or(url, |p| p.0))
 }
 
@@ -25,7 +26,7 @@ pub(crate) fn get_next_url(current_url: String, mappings: &ChapterPathMap) -> St
         .get(&(current_chap + 1))
         .unwrap_or(&current_path);
 
-    format!("epub://{}", next_path.to_str().unwrap())
+    format!("epub://local/{}", next_path.to_str().unwrap())
 }
 
 pub(crate) fn get_prev_url(current_url: String, mappings: &ChapterPathMap) -> String {
@@ -41,7 +42,7 @@ pub(crate) fn get_prev_url(current_url: String, mappings: &ChapterPathMap) -> St
         .get(&(&current_chap.saturating_sub(1)))
         .unwrap_or(&current_path);
 
-    format!("epub://{}", next_path.to_str().unwrap())
+    format!("epub://local/{}", next_path.to_str().unwrap())
 }
 
 pub(crate) fn save_progress(epub_path: &PathBuf, chapter: usize, scroll: u32) -> bool {

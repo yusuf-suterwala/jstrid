@@ -176,7 +176,7 @@ pub(crate) fn open_window(
                 custom_css.as_deref(),
             )
         })
-        .with_url(format!("epub://{}", left_off.0.to_str().unwrap()))
+        .with_url(format!("epub://local/{}", left_off.0.to_str().unwrap()))
         .with_navigation_handler(|url| url.starts_with("epub://"))
         .with_clipboard(true)
         .build(&window)

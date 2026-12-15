@@ -101,12 +101,12 @@ fn main() {
         epub_path: args.free_from_str().unwrap(),
     };
 
-    let current_epub = EpubDoc::new(&cli_options.epub_path).unwrap();
-
     if cli_options.help {
         println!("{}", CommandLine::get_help());
         return;
     }
+
+    let current_epub = EpubDoc::new(&cli_options.epub_path).unwrap();
 
     if cli_options.list {
         list_chapters(&current_epub);
