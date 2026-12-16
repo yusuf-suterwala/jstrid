@@ -1,7 +1,15 @@
 ***J***u***st*** ***Ri***<sup><sup>[?]</sup></sup>a***d*** is a bare-bones CLI tool that uses the browser that already comes with your OS to read EPUB files.
 
 ## Download
-There will be CI builds available later. In the mean time, compile from this repo.
+<table>
+<tr>
+  <td><a href="https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-windows.exe">Windows</a></td>
+  <td><a href="https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-linux">Linux</a></td>
+  <td><a href="https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-macos-aarch64">MacOS (arm)</a></td>
+  <td><a href="https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-macos-x86_64">MacOS (x86)</a></td>
+</table>
+
+## Compile
 1. Install [rust](https://rust-lang.org/tools/install/)
 2. `git clone https://github.com/yusuf-suterwala/jstrid.git`
 3. `cd jstrid`
