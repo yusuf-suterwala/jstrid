@@ -23,7 +23,7 @@ struct CommandLine {
     custom_css_path: Option<PathBuf>,
     help: bool,
     list: bool,
-    epub_path: PathBuf,
+    epub_path: Option<PathBuf>,
 }
 
 impl CommandLine {
@@ -98,7 +98,7 @@ fn main() {
         custom_css_path: args.opt_value_from_str("--css").unwrap(),
         help: args.contains(["-h", "--help"]),
         list: args.contains(["-l", "--list"]),
-        epub_path: args.free_from_str().unwrap(),
+        epub_path: args.opt_free_from_str().unwrap(),
     };
 
     if cli_options.help {
@@ -106,7 +106,12 @@ fn main() {
         return;
     }
 
-    let current_epub = EpubDoc::new(&cli_options.epub_path).unwrap();
+    let epub_path = cli_options
+        .epub_path
+        .expect("the path to the epub is required");
+
+    let current_epub =
+        EpubDoc::new(&epub_path).expect("the provided file does not exist or is not a epub file");
 
     if cli_options.list {
         list_chapters(&current_epub);
@@ -117,7 +122,7 @@ fn main() {
 
     let (chapter, chapter_scroll) = match cli_options.selected_chapter {
         Some(chap) => (chap, 0),
-        None => load_progress(&cli_options.epub_path).unwrap_or((0, 0)),
+        None => load_progress(&epub_path).unwrap_or((0, 0)),
     };
 
     let chapter_path = mappings
@@ -126,24 +131,21 @@ fn main() {
         .cloned()
         .expect("can not find the chapter or epub is broken");
 
-    let custom_css = match cli_options.custom_css_path {
-        Some(p) => Some(fs::read_to_string(p).expect("can not read custom css")),
-        None => {
-            let global_css_path = env::home_dir().unwrap().join(".config/jstrid/custom.css");
-            match fs::read_to_string(&global_css_path) {
-                Ok(css) => Some(css),
-                Err(err) => {
-                    if err.kind() == ErrorKind::NotFound {
-                        println!(
-                            "custom.css not set, it is advised to set it here: {}",
-                            global_css_path.into_string().unwrap()
-                        );
-                        None
-                    } else {
-                        panic!("{}", err)
-                    }
-                }
-            }
+    let custom_css_path = cli_options
+        .custom_css_path
+        .unwrap_or(env::home_dir().unwrap().join(".config/jstrid/custom.css"));
+
+    let custom_css = match fs::read_to_string(&custom_css_path) {
+        Ok(css) => Some(css),
+        Err(err) if err.kind() == ErrorKind::NotFound => {
+            println!(
+                "custom css not set, it is advised to set it here: {} or pass it in using --css",
+                custom_css_path.into_string().unwrap()
+            );
+            None
+        }
+        Err(err) => {
+            panic!("{}", err)
         }
     };
 
@@ -151,7 +153,7 @@ fn main() {
 
     open_window(
         current_epub,
-        cli_options.epub_path,
+        epub_path,
         (chapter_path, chapter_scroll),
         custom_css,
         mappings,
