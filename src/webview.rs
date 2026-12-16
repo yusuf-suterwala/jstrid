@@ -29,6 +29,9 @@ use tao::platform::windows::WindowExtWindows;
 #[cfg(target_os = "linux")]
 use tao::platform::unix::WindowExtUnix;
 
+#[cfg(target_os = "linux")]
+use wry::WebViewBuilderExtUnix;
+
 use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
@@ -174,7 +177,7 @@ pub(crate) fn open_window(
 
     let protocol_mappings = mappings.clone();
 
-    let webview = WebViewBuilder::new()
+    let webview_builder = WebViewBuilder::new()
         .with_initialization_script(include_str!("../js/get_input.js"))
         .with_ipc_handler(move |msg| match msg.into_body().as_str() {
             "ArrowLeft" => input_proxy
@@ -196,9 +199,13 @@ pub(crate) fn open_window(
         })
         .with_url(format!("epub://local/{}", left_off.0.to_str().unwrap()))
         .with_navigation_handler(|url| url.starts_with("epub://"))
-        .with_clipboard(true)
-        .build(&window)
-        .unwrap();
+        .with_clipboard(true);
+
+    #[cfg(not(target_os = "linux"))]
+    let webview = webview_builder.build(&window).unwrap();
+
+    #[cfg(target_os = "linux")]
+    let webview = webview_builder.build_gtk(window.gtk_window()).unwrap();
 
     let (quit_tx, quit_rx): (
         Sender<Result<u32, ParseIntError>>,
