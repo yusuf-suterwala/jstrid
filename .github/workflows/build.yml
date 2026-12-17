@@ -66,10 +66,13 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
+      - uses: actions/checkout@v7
+        path: repo
       - name: move tag
         run: |
           git tag -f latest ${{ github.sha }}
           git push -f origin latest
+        working-directory: repo
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
