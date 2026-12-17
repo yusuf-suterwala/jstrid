@@ -67,8 +67,9 @@ jobs:
         with:
           path: artifacts
       - name: move tag
-        run: git tag -f latest ${{ github.sha }}
-        run: git push -f origin latest
+        run: |
+          git tag -f latest ${{ github.sha }}
+          git push -f origin latest
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
