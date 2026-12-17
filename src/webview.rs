@@ -13,7 +13,7 @@ use std::{
 };
 use std::{
     num::ParseIntError,
-    sync::mpsc::{self, Receiver, Sender},
+    sync::mpsc::{self},
 };
 
 use epub::doc::EpubDoc;
@@ -63,7 +63,7 @@ fn handle_epub_protocol(
     protocol_current_epub: &Arc<Mutex<EpubDoc<BufReader<File>>>>,
     custom_css: Option<&str>,
 ) -> Response<Cow<'static, [u8]>> {
-    let resource_path = url_to_path(req.uri().to_string());
+    let resource_path = url_to_path(req.uri().to_string()).unwrap();
 
     let resource_mime = mappings.path_to_mime.get(&resource_path);
 
@@ -80,20 +80,20 @@ fn handle_epub_protocol(
         .get_resource_by_path(resource_path)
         .unwrap();
 
-    if let Some(custom_css) = custom_css {
-        if resource_mime == "application/xhtml+xml" {
-            let mut html = Element::parse(content.as_slice()).unwrap();
-            content.clear();
-            let mut style = Element::new("style");
-            style
-                .children
-                .insert(0, xmltree::XMLNode::Text(custom_css.to_string()));
-            let head = html.get_mut_child("head").unwrap();
-            head.children
-                .insert(head.children.len(), xmltree::XMLNode::Element(style));
+    if let Some(custom_css) = custom_css
+        && resource_mime == "application/xhtml+xml"
+    {
+        let mut html = Element::parse(content.as_slice()).unwrap();
+        content.clear();
+        let mut style = Element::new("style");
+        style
+            .children
+            .insert(0, xmltree::XMLNode::Text(custom_css.to_string()));
+        let head = html.get_mut_child("head").unwrap();
+        head.children
+            .insert(head.children.len(), xmltree::XMLNode::Element(style));
 
-            html.write(&mut content).unwrap();
-        }
+        html.write(&mut content).unwrap();
     }
 
     Response::builder()
@@ -104,7 +104,7 @@ fn handle_epub_protocol(
 }
 
 #[allow(unused_variables)]
-fn setup_menubar(event_loop: &EventLoop<UserEvent>, window: &Window) -> Menu {
+fn setup_menubar(event_loop: &EventLoop<UserEvent>, window: &Window) -> anyhow::Result<Menu> {
     let menu_bar = Menu::new();
 
     let proxy = event_loop.create_proxy();
@@ -116,18 +116,16 @@ fn setup_menubar(event_loop: &EventLoop<UserEvent>, window: &Window) -> Menu {
     })));
 
     let app_m = Submenu::new("App", true);
-    app_m
-        .append(&MenuItem::with_id(
-            "quit",
-            "Quit",
-            true,
-            Some(Accelerator::new(accelerator::CMD_OR_CTRL, Code::KeyQ)),
-        ))
-        .unwrap();
-    menu_bar.append(&app_m).unwrap();
+    app_m.append(&MenuItem::with_id(
+        "quit",
+        "Quit",
+        true,
+        Some(Accelerator::new(accelerator::CMD_OR_CTRL, Code::KeyQ)),
+    ))?;
+    menu_bar.append(&app_m)?;
 
     let edit_m = Submenu::new("Edit", true);
-    menu_bar.append(&edit_m).unwrap();
+    menu_bar.append(&edit_m)?;
     edit_m
         .append_items(&[
             &PredefinedMenuItem::copy(None),
@@ -146,16 +144,16 @@ fn setup_menubar(event_loop: &EventLoop<UserEvent>, window: &Window) -> Menu {
     #[cfg(target_os = "linux")]
     menu_bar.init_for_gtk_window(window.gtk_window(), window.default_vbox());
 
-    menu_bar
+    Ok(menu_bar)
 }
 
-pub(crate) fn open_window(
+pub fn open_window(
     current_epub: Arc<Mutex<EpubDoc<BufReader<File>>>>,
     epub_path: PathBuf,
     left_off: (PathBuf, u32),
     custom_css: Option<String>,
     mappings: ChapterPathMap,
-) -> ! {
+) -> anyhow::Result<()> {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
 
     let window = WindowBuilder::new()
@@ -166,14 +164,11 @@ pub(crate) fn open_window(
                 .get_title()
                 .unwrap_or("jstrid".to_string()),
         )
-        .build(&event_loop)
-        .unwrap();
+        .build(&event_loop)?;
 
-    let _menu_bar = setup_menubar(&event_loop, &window);
+    let _menu_bar = setup_menubar(&event_loop, &window)?;
 
     let input_proxy = event_loop.create_proxy();
-
-    let protocol_current_epub = current_epub.clone();
 
     let protocol_mappings = mappings.clone();
 
@@ -193,7 +188,7 @@ pub(crate) fn open_window(
             handle_epub_protocol(
                 req,
                 &protocol_mappings,
-                &protocol_current_epub,
+                &current_epub,
                 custom_css.as_deref(),
             )
         })
@@ -202,19 +197,14 @@ pub(crate) fn open_window(
         .with_clipboard(true);
 
     #[cfg(not(target_os = "linux"))]
-    let webview = webview_builder.build(&window).unwrap();
+    let webview = webview_builder.build(&window)?;
 
     #[cfg(target_os = "linux")]
-    let webview = webview_builder.build_gtk(window.gtk_window()).unwrap();
+    let webview = webview_builder.build_gtk(window.gtk_window())?;
 
-    let (quit_tx, quit_rx): (
-        Sender<Result<u32, ParseIntError>>,
-        Receiver<Result<u32, ParseIntError>>,
-    ) = mpsc::channel();
+    let (quit_tx, quit_rx) = mpsc::channel::<Result<u32, ParseIntError>>();
 
-    webview
-        .evaluate_script(&format!("window.scroll(0, {})", left_off.1))
-        .unwrap();
+    webview.evaluate_script(&format!("window.scroll(0, {})", left_off.1))?;
 
     event_loop.run(move |event, _, control_flow| {
         // this is an *ok* way to stop the try_recv from eating 100% of the cpu
@@ -222,7 +212,7 @@ pub(crate) fn open_window(
             ControlFlow::WaitUntil(Instant::now().add_signed(SignedDuration::milliseconds(250)));
 
         if let Ok(scroll_y) = quit_rx.try_recv() {
-            let current_path = url_to_path(webview.url().unwrap());
+            let current_path = url_to_path(webview.url().unwrap()).unwrap();
 
             let current_chap = mappings
                 .path_to_chapter
@@ -233,19 +223,20 @@ pub(crate) fn open_window(
                 &epub_path,
                 *current_chap,
                 scroll_y.expect("could not get scroll pos"),
-            );
+            )
+            .unwrap();
 
-            *control_flow = ControlFlow::Exit
+            *control_flow = ControlFlow::Exit;
         }
 
         match event {
             Event::UserEvent(UserEvent::Input(UserInput::PageForward)) => {
-                let next_url = get_next_url(webview.url().unwrap(), &mappings);
+                let next_url = get_next_url(webview.url().unwrap(), &mappings).unwrap();
 
                 webview.load_url(&next_url).unwrap();
             }
             Event::UserEvent(UserEvent::Input(UserInput::PageBackward)) => {
-                let prev_url = get_prev_url(webview.url().unwrap(), &mappings);
+                let prev_url = get_prev_url(webview.url().unwrap(), &mappings).unwrap();
 
                 webview.load_url(&prev_url).unwrap();
             }

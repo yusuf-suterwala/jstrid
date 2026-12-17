@@ -1,4 +1,5 @@
 mod util;
+use anyhow::Context;
 use util::*;
 
 mod webview;
@@ -9,7 +10,6 @@ use std::{
     env,
     fs::{self, File},
     io::{BufReader, ErrorKind},
-    panic,
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -50,7 +50,7 @@ struct ChapterPathMap {
 
 impl ChapterPathMap {
     fn generate_mappings(epub: &EpubDoc<BufReader<File>>) -> Self {
-        let mut mappings = ChapterPathMap::default();
+        let mut mappings = Self::default();
 
         // FIXME: too much cloning
         for (id, resource) in epub.resources.iter() {
@@ -71,81 +71,84 @@ impl ChapterPathMap {
 fn list_chapters(current_epub: &EpubDoc<BufReader<File>>) {
     println!("chapter - title");
     for item in current_epub.toc.iter() {
-        let mut path = item.content.to_str().unwrap();
+        let path = item.content.to_string_lossy();
+        let mut path = path.as_ref();
+
         if let Some(path_without_frag) = path.rsplit_once("#") {
-            path = path_without_frag.0
+            path = path_without_frag.0;
         }
 
         println!(
             "{} - {}",
             current_epub
                 .resource_uri_to_chapter(&PathBuf::from(path))
-                .map(|chap| chap.to_string())
-                .unwrap_or("Unknown".into()),
+                .map_or("Unknown".into(), |chap| chap.to_string()),
             item.label
         );
     }
 }
 
-fn main() {
+fn main() -> anyhow::Result<()> {
     let mut args = Arguments::from_env();
 
     let cli_options = CommandLine {
         selected_chapter: args
-            .opt_value_from_str("--chapter")
-            .unwrap()
-            .or(args.opt_value_from_str("-c").unwrap()),
-        custom_css_path: args.opt_value_from_str("--css").unwrap(),
+            .opt_value_from_str("--chapter")?
+            .or(args.opt_value_from_str("-c")?),
+        custom_css_path: args.opt_value_from_str("--css")?,
         help: args.contains(["-h", "--help"]),
         list: args.contains(["-l", "--list"]),
-        epub_path: args.opt_free_from_str().unwrap(),
+        epub_path: args.opt_free_from_str()?,
     };
 
     if cli_options.help {
         println!("{}", CommandLine::get_help());
-        return;
+        return Ok(());
     }
 
     let epub_path = cli_options
         .epub_path
-        .expect("the path to the epub is required");
+        .context("the path to the epub is required")?;
 
-    let current_epub =
-        EpubDoc::new(&epub_path).expect("the provided file does not exist or is not a epub file");
+    let current_epub = EpubDoc::new(&epub_path)
+        .context("the provided file does not exist or is not a epub file")?;
 
     if cli_options.list {
         list_chapters(&current_epub);
-        return;
+        return Ok(());
     }
 
     let mappings = ChapterPathMap::generate_mappings(&current_epub);
 
     let (chapter, chapter_scroll) = match cli_options.selected_chapter {
         Some(chap) => (chap, 0),
-        None => load_progress(&epub_path).unwrap_or((0, 0)),
+        None => load_progress(&epub_path)?.unwrap_or((0, 0)),
     };
 
     let chapter_path = mappings
         .chapter_to_path
         .get(&chapter)
         .cloned()
-        .expect("can not find the chapter or epub is broken");
+        .context("can not find the chapter or epub is broken")?;
 
-    let custom_css_path = cli_options
-        .custom_css_path
-        .unwrap_or(env::home_dir().unwrap().join(".config/jstrid/custom.css"));
+    let custom_css_path = match cli_options.custom_css_path {
+        Some(path) => path,
+        None => env::home_dir()
+            .context("home dir not set")?
+            .join(".config/jstrid/custom.css"),
+    };
 
     let custom_css = match fs::read_to_string(&custom_css_path) {
         Ok(css) => Some(css),
         Err(err) if err.kind() == ErrorKind::NotFound => {
             println!(
                 "custom css not set, it is advised to set it here: {} or pass it in using --css",
-                custom_css_path.into_string().unwrap()
+                custom_css_path.display()
             );
             None
         }
         Err(err) => {
-            panic!("{}", err)
+            return Err(err.into());
         }
     };
 
@@ -157,5 +160,5 @@ fn main() {
         (chapter_path, chapter_scroll),
         custom_css,
         mappings,
-    );
+    )
 }
