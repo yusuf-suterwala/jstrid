@@ -16,6 +16,7 @@ use std::{
     sync::mpsc::{self},
 };
 
+use anyhow::Context;
 use epub::doc::EpubDoc;
 
 use muda::{
@@ -153,7 +154,7 @@ pub fn open_window(
     left_off: (PathBuf, u32),
     custom_css: Option<String>,
     mappings: ChapterPathMap,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<!> /* this is cursed */ {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
 
     let window = WindowBuilder::new()
@@ -217,12 +218,18 @@ pub fn open_window(
             let current_chap = mappings
                 .path_to_chapter
                 .get(&current_path)
-                .expect("how did you end up at that url??");
+                .context(format!(
+                    "no chapter found for url while saving, path: {}",
+                    current_path.display()
+                ))
+                .unwrap();
 
             save_progress(
                 &epub_path,
                 *current_chap,
-                scroll_y.expect("could not get scroll pos"),
+                scroll_y
+                    .context("could not get window scroll pos while saving")
+                    .unwrap(),
             )
             .unwrap();
 

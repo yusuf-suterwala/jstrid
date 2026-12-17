@@ -160,5 +160,5 @@ fn main() -> anyhow::Result<()> {
         (chapter_path, chapter_scroll),
         custom_css,
         mappings,
-    )
+    )?;
 }
