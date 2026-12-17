@@ -69,5 +69,7 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
+          make_latest: "true"
+          target_commitish: ${{ github.sha }}
           files: artifacts/**/*
           fail_on_unmatched_files: true
