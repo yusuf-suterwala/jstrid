@@ -67,7 +67,8 @@ jobs:
         with:
           path: artifacts
       - uses: actions/checkout@v7
-        path: repo
+        with:
+          path: repo
       - name: move tag
         run: |
           git tag -f latest ${{ github.sha }}
