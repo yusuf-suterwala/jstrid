@@ -66,10 +66,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
+      - name: move tag
+        run: git tag -f latest ${{ github.sha }}
+        run: git push -f origin latest
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
           make_latest: "true"
-          target_commitish: ${{ github.sha }}
           files: artifacts/**/*
           fail_on_unmatched_files: true
