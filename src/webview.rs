@@ -9,11 +9,6 @@ use std::{
     io::BufReader,
     path::PathBuf,
     sync::{Arc, Mutex},
-    time::Instant,
-};
-use std::{
-    num::ParseIntError,
-    sync::mpsc::{self},
 };
 
 use anyhow::Context;
@@ -41,7 +36,6 @@ use tao::{
 use tao::{event_loop::EventLoop, window::Window};
 use wry::{
     WebViewBuilder,
-    cookie::time::{SignedDuration, ext::InstantExt},
     http::{Request, Response, StatusCode, header::CONTENT_TYPE},
 };
 use xmltree::Element;
@@ -55,7 +49,8 @@ enum UserInput {
 #[derive(Debug)]
 enum UserEvent {
     Input(UserInput),
-    Quit,
+    StartQuit,
+    Quit(u32),
 }
 
 fn handle_epub_protocol(
@@ -81,6 +76,7 @@ fn handle_epub_protocol(
         .get_resource_by_path(resource_path)
         .unwrap();
 
+    // TODO: maybe make this a split and join before </head>
     if let Some(custom_css) = custom_css
         && resource_mime == "application/xhtml+xml"
     {
@@ -112,7 +108,7 @@ fn setup_menubar(event_loop: &EventLoop<UserEvent>, window: &Window) -> anyhow::
 
     MenuEvent::set_event_handler(Some(Arc::new(move |event| {
         if event.id == "quit" {
-            proxy.send_event(UserEvent::Quit).unwrap();
+            proxy.send_event(UserEvent::StartQuit).unwrap();
         }
     })));
 
@@ -170,6 +166,7 @@ pub fn open_window(
     let _menu_bar = setup_menubar(&event_loop, &window)?;
 
     let input_proxy = event_loop.create_proxy();
+    let quit_proxy = event_loop.create_proxy();
 
     let protocol_mappings = mappings.clone();
 
@@ -203,16 +200,40 @@ pub fn open_window(
     #[cfg(target_os = "linux")]
     let webview = webview_builder.build_gtk(window.gtk_window())?;
 
-    let (quit_tx, quit_rx) = mpsc::channel::<Result<u32, ParseIntError>>();
-
     webview.evaluate_script(&format!("window.scroll(0, {})", left_off.1))?;
 
-    event_loop.run(move |event, _, control_flow| {
-        // this is an *ok* way to stop the try_recv from eating 100% of the cpu
-        *control_flow =
-            ControlFlow::WaitUntil(Instant::now().add_signed(SignedDuration::milliseconds(250)));
+    event_loop.run(move |event, _, control_flow| match event {
+        Event::UserEvent(UserEvent::Input(UserInput::PageForward)) => {
+            let next_url = get_next_url(webview.url().unwrap(), &mappings).unwrap();
 
-        if let Ok(scroll_y) = quit_rx.try_recv() {
+            webview.load_url(&next_url).unwrap();
+        }
+        Event::UserEvent(UserEvent::Input(UserInput::PageBackward)) => {
+            let prev_url = get_prev_url(webview.url().unwrap(), &mappings).unwrap();
+
+            webview.load_url(&prev_url).unwrap();
+        }
+        Event::WindowEvent {
+            event: WindowEvent::CloseRequested,
+            ..
+        }
+        | Event::UserEvent(UserEvent::StartQuit) => {
+            let quit_proxy = quit_proxy.clone();
+            webview
+                .evaluate_script_with_callback("Math.round(window.scrollY)", move |scroll| {
+                    quit_proxy
+                        .send_event(UserEvent::Quit(
+                            scroll
+                                .parse::<u32>()
+                                .context("could not get window scroll pos while saving")
+                                .unwrap(),
+                        ))
+                        .unwrap();
+                })
+                .unwrap();
+        }
+
+        Event::UserEvent(UserEvent::Quit(scroll_y)) => {
             let current_path = url_to_path(webview.url().unwrap()).unwrap();
 
             let current_chap = mappings
@@ -224,44 +245,11 @@ pub fn open_window(
                 ))
                 .unwrap();
 
-            save_progress(
-                &epub_path,
-                *current_chap,
-                scroll_y
-                    .context("could not get window scroll pos while saving")
-                    .unwrap(),
-            )
-            .unwrap();
+            save_progress(&epub_path, *current_chap, scroll_y).unwrap();
 
             *control_flow = ControlFlow::Exit;
         }
 
-        match event {
-            Event::UserEvent(UserEvent::Input(UserInput::PageForward)) => {
-                let next_url = get_next_url(webview.url().unwrap(), &mappings).unwrap();
-
-                webview.load_url(&next_url).unwrap();
-            }
-            Event::UserEvent(UserEvent::Input(UserInput::PageBackward)) => {
-                let prev_url = get_prev_url(webview.url().unwrap(), &mappings).unwrap();
-
-                webview.load_url(&prev_url).unwrap();
-            }
-            Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            }
-            | Event::UserEvent(UserEvent::Quit) => {
-                let callback_tx = quit_tx.clone();
-
-                webview
-                    .evaluate_script_with_callback("Math.round(window.scrollY)", move |scroll| {
-                        callback_tx.send(scroll.parse::<u32>()).unwrap();
-                    })
-                    .unwrap();
-            }
-
-            _ => {}
-        }
+        _ => {}
     })
 }

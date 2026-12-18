@@ -52,7 +52,7 @@ pub fn get_prev_url(current_url: String, mappings: &ChapterPathMap) -> anyhow::R
         .get(&current_chap.saturating_sub(1))
         .unwrap_or(&current_path);
 
-    Ok(format!("epub://local/{}", next_path.to_str().unwrap()))
+    Ok(format!("epub://local/{}", next_path.display()))
 }
 
 pub fn save_progress(epub_path: &Path, chapter: usize, scroll: u32) -> anyhow::Result<bool> {
