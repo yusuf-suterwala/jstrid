@@ -1,7 +1,7 @@
 ***J***u***st*** ***Ri***<sup><sup>[?]</sup></sup>a***d*** is a bare-bones CLI tool that uses the browser that already comes with your OS to read EPUB files.
 
-## Download[^1]
-| [Windows](https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-windows.exe) | [Linux](https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-linux) | [MacOS (arm)](https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-macos-aarch64) | [MacOS (x86)](https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-macos-x86_64)
+## Download
+| [Windows](https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-windows.exe)[^1] | [Linux](https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-linux)[^1] | [MacOS (arm)](https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-macos-aarch64) | [MacOS (x86)](https://github.com/yusuf-suterwala/jstrid/releases/download/latest/jstrid-macos-x86_64)
 | - | - | - | - |
 
 ## Compile
