@@ -39,5 +39,5 @@ Put your preferred css style in `%HOME/.config/jstrid/custom.css`. Without it, t
 If you don't have a preferred look, use [this](https://gist.github.com/yusuf-suterwala/49e71933e8fec5f77e7a78a59e5ad6e4) as the base and customize it your liking. 
 
 ## AI disclosure
-| [AI:R](http://0rwx.com) | I have used Brave Leo and Google Gemini 4 Hydrogen for research and help with bugs or errors. However, all code is written and tested by me.  |
+| [AI:R](http://0rwx.com) | I have used Brave Leo, Google Gemini 4 Hydrogen, and DeepSeek v4.1 Flash (via OpenCode) for research, suggestions, and help with bugs or errors. However, all code is written and tested by me.  |
 | ----------------------- | ------------------------------------------------------------------------------------------------ |
