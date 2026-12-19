@@ -202,54 +202,57 @@ pub fn open_window(
 
     webview.evaluate_script(&format!("window.scroll(0, {})", left_off.1))?;
 
-    event_loop.run(move |event, _, control_flow| match event {
-        Event::UserEvent(UserEvent::Input(UserInput::PageForward)) => {
-            let next_url = get_next_url(webview.url().unwrap(), &mappings).unwrap();
+    event_loop.run(move |event, _, control_flow| {
+        *control_flow = ControlFlow::Wait;
+        match event {
+            Event::UserEvent(UserEvent::Input(UserInput::PageForward)) => {
+                let next_url = get_next_url(webview.url().unwrap(), &mappings).unwrap();
 
-            webview.load_url(&next_url).unwrap();
+                webview.load_url(&next_url).unwrap();
+            }
+            Event::UserEvent(UserEvent::Input(UserInput::PageBackward)) => {
+                let prev_url = get_prev_url(webview.url().unwrap(), &mappings).unwrap();
+
+                webview.load_url(&prev_url).unwrap();
+            }
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            }
+            | Event::UserEvent(UserEvent::StartQuit) => {
+                let quit_proxy = quit_proxy.clone();
+                webview
+                    .evaluate_script_with_callback("Math.round(window.scrollY)", move |scroll| {
+                        quit_proxy
+                            .send_event(UserEvent::Quit(
+                                scroll
+                                    .parse::<u32>()
+                                    .context("could not get window scroll pos while saving")
+                                    .unwrap(),
+                            ))
+                            .unwrap();
+                    })
+                    .unwrap();
+            }
+
+            Event::UserEvent(UserEvent::Quit(scroll_y)) => {
+                let current_path = url_to_path(webview.url().unwrap()).unwrap();
+
+                let current_chap = mappings
+                    .path_to_chapter
+                    .get(&current_path)
+                    .context(format!(
+                        "no chapter found for url while saving, path: {}",
+                        current_path.display()
+                    ))
+                    .unwrap();
+
+                save_progress(&epub_path, *current_chap, scroll_y).unwrap();
+
+                *control_flow = ControlFlow::Exit;
+            }
+
+            _ => {}
         }
-        Event::UserEvent(UserEvent::Input(UserInput::PageBackward)) => {
-            let prev_url = get_prev_url(webview.url().unwrap(), &mappings).unwrap();
-
-            webview.load_url(&prev_url).unwrap();
-        }
-        Event::WindowEvent {
-            event: WindowEvent::CloseRequested,
-            ..
-        }
-        | Event::UserEvent(UserEvent::StartQuit) => {
-            let quit_proxy = quit_proxy.clone();
-            webview
-                .evaluate_script_with_callback("Math.round(window.scrollY)", move |scroll| {
-                    quit_proxy
-                        .send_event(UserEvent::Quit(
-                            scroll
-                                .parse::<u32>()
-                                .context("could not get window scroll pos while saving")
-                                .unwrap(),
-                        ))
-                        .unwrap();
-                })
-                .unwrap();
-        }
-
-        Event::UserEvent(UserEvent::Quit(scroll_y)) => {
-            let current_path = url_to_path(webview.url().unwrap()).unwrap();
-
-            let current_chap = mappings
-                .path_to_chapter
-                .get(&current_path)
-                .context(format!(
-                    "no chapter found for url while saving, path: {}",
-                    current_path.display()
-                ))
-                .unwrap();
-
-            save_progress(&epub_path, *current_chap, scroll_y).unwrap();
-
-            *control_flow = ControlFlow::Exit;
-        }
-
-        _ => {}
     })
 }
