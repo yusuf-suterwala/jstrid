@@ -35,7 +35,7 @@ use tao::{
 };
 use tao::{event_loop::EventLoop, window::Window};
 use wry::{
-    WebViewBuilder,
+    PageLoadEvent, WebViewBuilder,
     http::{Request, Response, StatusCode, header::CONTENT_TYPE},
 };
 use xmltree::Element;
@@ -171,7 +171,14 @@ pub fn open_window(
     let protocol_mappings = mappings.clone();
 
     let webview_builder = WebViewBuilder::new()
-        .with_initialization_script(include_str!("../js/get_input.js"))
+        .with_initialization_script(format!(
+            r#"window.addEventListener('load', () => {{
+                window.scroll(0, {scroll_pos});
+            }});
+            {input_script}"#,
+            scroll_pos = left_off.1,
+            input_script = include_str!("../js/get_input.js")
+        ))
         .with_ipc_handler(move |msg| match msg.into_body().as_str() {
             "ArrowLeft" => input_proxy
                 .send_event(UserEvent::Input(UserInput::PageBackward))
@@ -199,8 +206,6 @@ pub fn open_window(
 
     #[cfg(target_os = "linux")]
     let webview = webview_builder.build_gtk(window.gtk_window())?;
-
-    webview.evaluate_script(&format!("window.scroll(0, {})", left_off.1))?;
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
