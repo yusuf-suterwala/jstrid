@@ -35,10 +35,9 @@ use tao::{
 };
 use tao::{event_loop::EventLoop, window::Window};
 use wry::{
-    PageLoadEvent, WebViewBuilder,
+    WebViewBuilder,
     http::{Request, Response, StatusCode, header::CONTENT_TYPE},
 };
-use xmltree::Element;
 
 const VIRTUAL_CSS_PATH: &str = "epub://local/__xnzljq8obfaqzsmm_custom.css";
 

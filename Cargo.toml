@@ -6,7 +6,6 @@ edition = "2024"
 [dependencies]
 epub = "2.1"
 pico-args = "0.5"
-xmltree = "0.12"
 anyhow = "1.0"
 tao = { version = "0.38", default-features = false, features = ["rwh_06"]}
 wry = { version = "0.58" }
