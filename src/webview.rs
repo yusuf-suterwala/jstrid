@@ -40,6 +40,8 @@ use wry::{
 };
 use xmltree::Element;
 
+const VIRTUAL_CSS_PATH: &str = "epub://local/__xnzljq8obfaqzsmm_custom.css";
+
 #[derive(Debug)]
 enum UserInput {
     PageForward,
@@ -59,6 +61,21 @@ fn handle_epub_protocol(
     protocol_current_epub: &Arc<Mutex<EpubDoc<BufReader<File>>>>,
     custom_css: Option<&str>,
 ) -> Response<Cow<'static, [u8]>> {
+    if let Some(css) = custom_css
+        && req.uri() == VIRTUAL_CSS_PATH
+    {
+        return Response::builder()
+            .status(StatusCode::OK)
+            .header(CONTENT_TYPE, "text/css")
+            .body(Vec::from(css.as_bytes()).into())
+            .unwrap();
+    } else if req.uri() == VIRTUAL_CSS_PATH {
+        return Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Cow::Borrowed(&[] as &[u8]))
+            .unwrap();
+    }
+
     let resource_path = url_to_path(req.uri().to_string()).unwrap();
 
     let resource_mime = mappings.path_to_mime.get(&resource_path);
@@ -66,7 +83,7 @@ fn handle_epub_protocol(
     let Some(resource_mime) = resource_mime else {
         return Response::builder()
             .status(StatusCode::NOT_FOUND)
-            .body(Vec::new().into())
+            .body(Cow::Borrowed(&[] as &[u8]))
             .unwrap();
     };
 
@@ -76,21 +93,18 @@ fn handle_epub_protocol(
         .get_resource_by_path(resource_path)
         .unwrap();
 
-    // TODO: maybe make this a split and join before </head>
-    if let Some(custom_css) = custom_css
-        && resource_mime == "application/xhtml+xml"
-    {
-        let mut html = Element::parse(content.as_slice()).unwrap();
-        content.clear();
-        let mut style = Element::new("style");
-        style
-            .children
-            .insert(0, xmltree::XMLNode::Text(custom_css.to_string()));
-        let head = html.get_mut_child("head").unwrap();
-        head.children
-            .insert(head.children.len(), xmltree::XMLNode::Element(style));
+    if resource_mime == "application/xhtml+xml" {
+        let html = String::from_utf8_lossy(&content);
+        let split = html.split_once("</head>").unwrap();
 
-        html.write(&mut content).unwrap();
+        let new_html = format!(
+            r#"{before_head_end}<link rel="stylesheet" href="{virtual_path}" /></head>{after_head_end}"#,
+            before_head_end = split.0,
+            virtual_path = VIRTUAL_CSS_PATH,
+            after_head_end = split.1
+        );
+
+        content = new_html.into_bytes();
     }
 
     Response::builder()
@@ -171,14 +185,7 @@ pub fn open_window(
     let protocol_mappings = mappings.clone();
 
     let webview_builder = WebViewBuilder::new()
-        .with_initialization_script(format!(
-            r#"window.addEventListener('load', () => {{
-                window.scroll(0, {scroll_pos});
-            }});
-            {input_script}"#,
-            scroll_pos = left_off.1,
-            input_script = include_str!("../js/get_input.js")
-        ))
+        .with_initialization_script(include_str!("../js/get_input.js"))
         .with_ipc_handler(move |msg| match msg.into_body().as_str() {
             "ArrowLeft" => input_proxy
                 .send_event(UserEvent::Input(UserInput::PageBackward))
@@ -206,6 +213,10 @@ pub fn open_window(
 
     #[cfg(target_os = "linux")]
     let webview = webview_builder.build_gtk(window.gtk_window())?;
+
+    webview
+        .evaluate_script(&format!("window.scroll(0, {})", left_off.1))
+        .unwrap();
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
