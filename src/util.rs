@@ -1,7 +1,7 @@
 use std::{
     env, fs,
     hash::{DefaultHasher, Hasher},
-    io::{self, ErrorKind},
+    io::ErrorKind,
     path::{Path, PathBuf},
 };
 
@@ -91,18 +91,18 @@ pub fn load_progress(epub_path: &Path) -> anyhow::Result<Option<(usize, u32)>> {
         .context("home dir not found")?
         .join(".config/jstrid/resume");
 
-    let chapter = fs::read_to_string(resume_dir.join(hasher.finish().to_string())).map(|val| {
-        let values = val
-            .split_once(" ")
-            .context(format!("malformed resume item content: {}", val))?;
-        anyhow::Ok((values.0.parse()?, values.1.parse()?))
-    })?;
-
-    match chapter {
-        Ok(chap) => Ok(Some(chap)),
-        Err(err) => match err.downcast_ref::<io::Error>() {
-            Some(err) if err.kind() == ErrorKind::NotFound => Ok(None),
-            _ => Err(err),
-        },
+    match fs::read_to_string(resume_dir.join(hasher.finish().to_string())) {
+        Ok(val) => {
+            let values = val
+                .split_once(" ")
+                .context(format!("malformed resume item content: {}", val))?;
+            return Ok(Some((values.0.parse()?, values.1.parse()?)));
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => {
+            return Ok(None);
+        }
+        Err(err) => {
+            return Err(err.into());
+        }
     }
 }
