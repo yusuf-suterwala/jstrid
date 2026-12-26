@@ -9,6 +9,7 @@ categories = ["command-line-utilities"]
 keywords = ["ebook-reader", "ebook", "epub-reader", "epub"]
 edition = "2024"
 rust-version = "1.100"
+exclude = [".github/"]
 
 [dependencies]
 epub = "2.1"
