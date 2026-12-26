@@ -8,6 +8,7 @@ readme = "README.md"
 categories = ["command-line-utilities"]
 keywords = ["ebook-reader", "ebook", "epub-reader", "epub"]
 edition = "2024"
+rust-version = "1.100"
 
 [dependencies]
 epub = "2.1"
