@@ -1,6 +1,12 @@
 [package]
 name = "jstrid"
 version = "0.1.0"
+license = "MIT"
+description = "just a simple epub reader"
+repository = "https://github.com/yusuf-suterwala/jstrid"
+readme = "README.md"
+categories = ["command-line-utilities"]
+keywords = ["ebook-reader", "ebook", "epub-reader", "epub"]
 edition = "2024"
 
 [dependencies]
