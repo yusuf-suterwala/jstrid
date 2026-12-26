@@ -9,11 +9,8 @@
 
 ## Compile
 1. Install [rust](https://rust-lang.org/tools/install/)
-2. `git clone https://github.com/yusuf-suterwala/jstrid.git`
-3. `cd jstrid`
-4. `cargo build -r`
-5. Wait 200 years because ✨*rust*✨
-6. Copy `./target/release/jstrid` to anywhere in your `$PATH`. 
+2. Run `cargo install jstrid`
+3. Wait 200 years because ✨*rust*✨
 
 ## Usage
 For CLI usage run `jstrid -h`.
@@ -27,9 +24,14 @@ For CLI usage run `jstrid -h`.
 
 ## Config
 ### Required
-Set up a config folder and resume folder by running:
+On Unix systems run:
 ```sh
-mkdir %HOME/.config/jstrid/resume
+mkdir -p $HOME/.config/jstrid/resume
+```
+
+If you are on Windows set `HOME` environment variable to `%USERPROFILE%` and then run:
+```bat
+mkdir %HOME%/.config/jstrid/resume
 ```
 
 ### Highly Recommended
